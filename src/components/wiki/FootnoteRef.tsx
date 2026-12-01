@@ -95,16 +95,21 @@ export function FootnoteRef({ n }: FootnoteRefProps) {
       const width = tooltip.offsetWidth;
       const height = tooltip.offsetHeight;
       const center = rect.left + rect.width / 2;
-      const left = Math.min(
-        Math.max(center - width / 2, VIEWPORT_MARGIN_PX),
-        window.innerWidth - width - VIEWPORT_MARGIN_PX,
+      // 소수점 좌표에 놓이면 글자가 서브픽셀로 렌더돼 흐릿하거나 1px 튀어 보이므로 정수 px로 맞춘다.
+      const left = Math.round(
+        Math.min(
+          Math.max(center - width / 2, VIEWPORT_MARGIN_PX),
+          window.innerWidth - width - VIEWPORT_MARGIN_PX,
+        ),
       );
       const isBelow = rect.top - height - ANCHOR_GAP_PX < VIEWPORT_MARGIN_PX;
       setPosition({
         left,
-        top: isBelow
-          ? rect.bottom + ANCHOR_GAP_PX
-          : rect.top - height - ANCHOR_GAP_PX,
+        top: Math.round(
+          isBelow
+            ? rect.bottom + ANCHOR_GAP_PX
+            : rect.top - height - ANCHOR_GAP_PX,
+        ),
         arrowLeft: Math.min(
           Math.max(center - left, ARROW_EDGE_PX),
           width - ARROW_EDGE_PX,
@@ -164,7 +169,7 @@ export function FootnoteRef({ n }: FootnoteRefProps) {
               top: position?.top ?? -9999,
               visibility: position ? "visible" : "hidden",
             }}
-            className="z-50 w-max max-w-[min(420px,calc(100vw-24px))] rounded-[6px] border border-line bg-white px-5 py-4 text-[15px] leading-relaxed text-ink shadow-[0_4px_16px_rgba(0,0,0,0.12)] duration-150 animate-in fade-in-0 motion-reduce:animate-none"
+            className="z-50 w-max max-w-[min(420px,calc(100vw-24px))] rounded-[6px] border border-line bg-white px-5 py-4 text-[15px] leading-relaxed text-ink shadow-[0_4px_16px_rgba(0,0,0,0.12)] fn-tooltip-in"
           >
             <span className="mr-1.5 text-link">[{n}]</span>
             {note.content}

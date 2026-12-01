@@ -192,6 +192,26 @@ body {
   animation: fn-flash 1.6s ease-out;
 }
 
+/*
+ * 각주 tooltip은 opacity만 바꾼다. tw-animate-css의 animate-in은 transform·filter까지 애니메이션해
+ * 끝나는 순간 GPU 레이어가 해제되며 글자가 다시 그려져 살짝 튀어 보였다.
+ */
+@keyframes fn-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.fn-tooltip-in {
+  animation: fn-tooltip-in 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fn-tooltip-in {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fn-flash {
     animation: none;
