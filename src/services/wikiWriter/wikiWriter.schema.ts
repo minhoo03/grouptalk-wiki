@@ -266,6 +266,10 @@ export const timelineEventSchema = z.object({
   date: z.string(),
   name: z.string(),
   summary: z.string(),
+  /** 그날 대화에서 옮긴 대표 대화 1~2줄. 서버가 그날 발췌와 대조해 맞지 않는 줄을 지운다. */
+  lines: z
+    .array(z.object({ author: z.string(), text: z.string() }))
+    .optional(),
 });
 
 export const roomProseResultSchema = z.object({

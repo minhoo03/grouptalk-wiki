@@ -22,16 +22,35 @@ import { isAbortError } from "@/screens/home/utils/slicing";
 import { writeAiProse } from "@/screens/home/utils/aiProse/writeAiProse";
 import { UploadProgress } from "@/screens/home/components/UploadProgress";
 
+type AiProgress = {
+  done: number;
+  total: number;
+  startedAt: number;
+};
+
 type ProgressState = {
   percent: number;
   stage: LoadStage;
   fileName: string;
   detail?: string;
+  /** AI 서술 단계일 때만 있다. 진행률과 안내 문구는 렌더 중 경과 시간으로 계산한다. */
+  ai?: AiProgress;
 };
 
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
-/** 브라우저 분석이 진행률의 이 지점까지를 차지하고, 나머지는 AI 서술 단계다. */
-const LOCAL_PROGRESS_SHARE = 0.85;
+/**
+ * 브라우저 분석이 진행률의 이 지점까지를 차지하고, 나머지는 AI 서술 단계다.
+ * AI 서술이 보통 1~2분으로 가장 오래 걸려서 그만큼 넓은 구간을 준다.
+ */
+const LOCAL_PROGRESS_SHARE = 0.7;
+/**
+ * AI 묶음 요청은 응답이 올 때까지 내부 진행을 알 수 없어서, 경과 시간으로 진행률을 추정한다.
+ * 1 - e^(-t/τ) 곡선이라 60초에 약 70%, 120초에 약 91%이고 실제로 끝나기 전에는 상한을 넘지 않는다.
+ */
+const AI_ESTIMATE_TIME_CONSTANT_MS = 50_000;
+const AI_ESTIMATE_MAX_SHARE = 0.95;
+/** 이 시간을 넘기면 평소보다 오래 걸린다고 안내한다. */
+const AI_SLOW_NOTICE_MS = 120_000;
 const ACCEPTED_FILE_NAME = /\.(csv|txt)$/i;
 const ACCEPTED_MIME_TYPES = ["text/csv", "text/plain"];
 
@@ -59,6 +78,39 @@ function toErrorMessage(error: unknown) {
   return `문서를 만드는 중 문제가 생겼어요. (${detail})`;
 }
 
+function formatElapsed(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  return minutes > 0
+    ? `${minutes}분 ${String(seconds % 60).padStart(2, "0")}초`
+    : `${seconds}초`;
+}
+
+/**
+ * AI 단계의 진행률과 안내 문구. 끝난 묶음 비율과 시간 추정치 중 큰 값을 써서
+ * 응답을 기다리는 동안에도 바가 조금씩 움직이고, 값이 뒤로 가지 않는다.
+ */
+function describeAiProgress({ done, total, startedAt }: AiProgress, now: number) {
+  const elapsed = Math.max(0, now - startedAt);
+  const doneShare = total ? done / total : 1;
+  const timeShare = Math.min(
+    AI_ESTIMATE_MAX_SHARE,
+    1 - Math.exp(-elapsed / AI_ESTIMATE_TIME_CONSTANT_MS),
+  );
+  const aiShare = Math.max(doneShare, timeShare);
+  const percent = Math.floor(
+    100 * (LOCAL_PROGRESS_SHARE + (1 - LOCAL_PROGRESS_SHARE) * aiShare),
+  );
+  const notice =
+    elapsed >= AI_SLOW_NOTICE_MS
+      ? "평소보다 오래 걸리고 있어요. 창을 닫지 말고 조금만 기다려 주세요"
+      : "보통 1~2분 정도 걸릴 수 있어요";
+  return {
+    percent,
+    detail: `문단 묶음 ${done}/${total}개 완료 · ${formatElapsed(elapsed)} 지남 · ${notice}`,
+  };
+}
+
 /**
  * 대화 파일을 받아 브라우저 안에서 분석하고, 통계와 대표 발언만 서버로 보내 AI 서술을 입힌 뒤
  * 완성된 문서를 store에 넣고 단톡방 문서로 이동한다.
@@ -72,7 +124,20 @@ export function ChatUploadPanel() {
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const [now, setNow] = useState(() => Date.now());
+
   const isLoading = progress !== null;
+  const aiStartedAt = progress?.ai?.startedAt;
+  const shownProgress = progress?.ai
+    ? { ...progress, ...describeAiProgress(progress.ai, now) }
+    : progress;
+
+  // AI 응답을 기다리는 동안 경과 시간 기반 진행률이 움직이도록 1초마다 시계를 갱신한다.
+  useEffect(() => {
+    if (aiStartedAt === undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [aiStartedAt]);
 
   async function generateWiki(source: ChatSource, fileName: string) {
     // 이미 진행 중인 작업이 있으면 중복 클릭·드롭을 무시한다.
@@ -99,19 +164,16 @@ export function ChatUploadPanel() {
       if (controller.signal.aborted) return;
 
       // 실패해도 throw하지 않고 규칙 기반 문서를 돌려준다.
+      const aiStartedAt = Date.now();
       const generated = await writeAiProse(
         result,
         (done, total) => {
           if (controller.signal.aborted) return;
-          const aiShare = total ? done / total : 1;
           setProgress({
-            percent: Math.round(
-              100 *
-                (LOCAL_PROGRESS_SHARE + (1 - LOCAL_PROGRESS_SHARE) * aiShare),
-            ),
+            percent: 0, // 렌더 중 describeAiProgress가 덮어쓴다.
             stage: "ai",
             fileName,
-            detail: `문단 묶음 ${done}/${total}개 완료 · 1~2분 정도 걸려요`,
+            ai: { done, total, startedAt: aiStartedAt },
           });
         },
         controller.signal,
@@ -178,12 +240,12 @@ export function ChatUploadPanel() {
         새 문서 작성
       </p>
       <div className="flex flex-col items-center px-6 py-10 text-center">
-        {progress ? (
+        {shownProgress ? (
           <UploadProgress
-            percent={progress.percent}
-            stage={progress.stage}
-            fileName={progress.fileName}
-            detail={progress.detail}
+            percent={shownProgress.percent}
+            stage={shownProgress.stage}
+            fileName={shownProgress.fileName}
+            detail={shownProgress.detail}
             onCancel={handleCancel}
           />
         ) : (

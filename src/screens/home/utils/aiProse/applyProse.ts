@@ -17,6 +17,7 @@ import {
 import {
   OVERVIEW_INFO_LABELS,
   TIMELINE_HEAD,
+  TIMELINE_LINES_HEAD,
 } from "@/screens/home/utils/roomWiki/sectionsIntro";
 import { TRIVIA_SUB_KEY } from "@/screens/home/utils/roomWiki/sectionsMisc";
 import type {
@@ -243,13 +244,28 @@ function toBulletList(blocks: Block[]): Block[] {
 const TIMELINE_SUB = "history/timeline";
 const HISTORY_ERA_SUB = /^history\/era\d+$/;
 
-/** 연표 표를 AI가 고른 사건으로 바꾼다. */
+/** 대표 대화 칸. 한 줄에 한 사람씩 "이름: 메시지"로 보여 준다. */
+function timelineLinesCell(event: TimelineEvent): Rich {
+  return (event.lines ?? []).flatMap((line, index) => [
+    ...(index > 0 ? ["\n"] : []),
+    { t: "b" as const, text: line.author },
+    `: ${line.text}`,
+  ]);
+}
+
+/** 연표 표를 AI가 고른 사건으로 바꾼다. 검증을 통과한 대표 대화가 있으면 열을 하나 더 둔다. */
 function timelineBlocks(events: TimelineEvent[]): Block[] {
+  const withLines = events.some((event) => event.lines?.length);
   return [
     {
       type: "table",
-      head: [...TIMELINE_HEAD],
-      rows: events.map((event) => [[event.date], [event.name], [event.summary]]),
+      head: [...TIMELINE_HEAD, ...(withLines ? [TIMELINE_LINES_HEAD] : [])],
+      rows: events.map((event) => [
+        [event.date],
+        [event.name],
+        [event.summary],
+        ...(withLines ? [timelineLinesCell(event)] : []),
+      ]),
     },
   ];
 }

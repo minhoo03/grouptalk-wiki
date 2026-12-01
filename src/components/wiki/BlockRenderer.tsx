@@ -82,7 +82,7 @@ export function BlockRenderer({ blocks }: BlockRendererProps) {
                           {row.map((cell, cellIndex) => (
                             <td
                               key={cellIndex}
-                              className="px-3 py-2.5 align-top text-ink"
+                              className="px-3 py-2.5 align-top whitespace-pre-line text-ink"
                             >
                               <InlineRich content={cell} />
                             </td>

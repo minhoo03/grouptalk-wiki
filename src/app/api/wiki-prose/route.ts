@@ -1,4 +1,4 @@
-import { isLlmConfigured } from "@/services/wikiWriter/gemini";
+import { isLlmConfigured, llmApiBase } from "@/services/wikiWriter/gemini";
 import { proseJobSchema } from "@/services/wikiWriter/wikiWriter.schema";
 import { writeProseJob } from "@/services/wikiWriter/wikiWriter";
 
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     hasLlmApiKey: isLlmConfigured(),
     llmApiKeyLength: process.env.LLMAPI_KEY?.trim().length ?? 0,
     llmModel: process.env.LLM_MODEL || "(기본값)",
+    llmApiHost: new URL(llmApiBase()).host,
     contentLength: request.headers.get("content-length"),
   });
 
