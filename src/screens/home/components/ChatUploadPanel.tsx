@@ -20,11 +20,6 @@ import {
 } from "@/screens/home/utils/processChat";
 import { isAbortError } from "@/screens/home/utils/slicing";
 import { writeAiProse } from "@/screens/home/utils/aiProse/writeAiProse";
-import type {
-  ParticipantCandidates,
-  ParticipantDecisions,
-} from "@/screens/home/utils/participants";
-import { ParticipantReview } from "@/screens/home/components/ParticipantReview";
 import { UploadProgress } from "@/screens/home/components/UploadProgress";
 
 type ProgressState = {
@@ -76,28 +71,8 @@ export function ChatUploadPanel() {
   const [isDragging, setIsDragging] = useState(false);
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  /** 봇 후보 확인을 기다리는 중이면 그 후보 */
-  const [review, setReview] = useState<ParticipantCandidates | null>(null);
-  const reviewRef = useRef<{
-    resolve: (decisions: ParticipantDecisions) => void;
-    reject: (reason: unknown) => void;
-  } | null>(null);
 
   const isLoading = progress !== null;
-
-  /** processChat이 분석을 멈추고 사용자의 확인을 기다린다. */
-  function requestReview(candidates: ParticipantCandidates) {
-    return new Promise<ParticipantDecisions>((resolve, reject) => {
-      reviewRef.current = { resolve, reject };
-      setReview(candidates);
-    });
-  }
-
-  function handleReviewConfirm(decisions: ParticipantDecisions) {
-    reviewRef.current?.resolve(decisions);
-    reviewRef.current = null;
-    setReview(null);
-  }
 
   async function generateWiki(source: ChatSource, fileName: string) {
     // 이미 진행 중인 작업이 있으면 중복 클릭·드롭을 무시한다.
@@ -120,7 +95,6 @@ export function ChatUploadPanel() {
           });
         },
         controller.signal,
-        requestReview,
       );
       if (controller.signal.aborted) return;
 
@@ -159,9 +133,6 @@ export function ChatUploadPanel() {
   function handleCancel() {
     controllerRef.current?.abort();
     controllerRef.current = null;
-    reviewRef.current?.reject(new DOMException("취소됨", "AbortError"));
-    reviewRef.current = null;
-    setReview(null);
     setProgress(null);
     setErrorMessage("문서 생성을 취소했어요.");
   }
@@ -207,13 +178,7 @@ export function ChatUploadPanel() {
         새 문서 작성
       </p>
       <div className="flex flex-col items-center px-6 py-10 text-center">
-        {review ? (
-          <ParticipantReview
-            candidates={review}
-            onConfirm={handleReviewConfirm}
-            onCancel={handleCancel}
-          />
-        ) : progress ? (
+        {progress ? (
           <UploadProgress
             percent={progress.percent}
             stage={progress.stage}

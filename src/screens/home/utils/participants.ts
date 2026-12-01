@@ -2,26 +2,11 @@ import type { ChatMessage } from "@/types/chat";
 
 /**
  * 분석 전에 봇 계정을 걸러낸다.
- * 아래 기준 중 2개 이상이면 봇 후보이고, 확인 화면에서 기본으로 "제외"가 선택된다.
- * 확정된 결정은 메시지 단계에서 적용하므로 이후 모든 통계(지분, 시간대, 유행어, 관계도 등)에 함께 반영된다.
+ * 정책: 아래 기준 중 2개 이상에 해당하는 계정은 봇으로 보고 사용자 확인 없이 항상 통계에서 뺀다.
+ * 메시지 단계에서 빼므로 이후 모든 통계(지분, 시간대, 유행어, 관계도 등)에 함께 반영된다.
  *
  * 이름을 바꾼 동일 인물은 추정하거나 합치지 않는다. 이름이 다르면 다른 사람으로 센다.
  */
-
-export type BotCandidate = {
-  name: string;
-  messageCount: number;
-  reasons: string[];
-};
-
-export type ParticipantCandidates = {
-  bots: BotCandidate[];
-};
-
-export type ParticipantDecisions = {
-  /** 통계에서 뺄 봇 이름 */
-  excludedBots: string[];
-};
 
 const BOT_NAME = /봇|bot|알림|공지|자동/i;
 const COMMAND = /^[/!][^\s/!]/;
@@ -55,7 +40,8 @@ function templateKey(text: string) {
   return text.replace(/\d+/g, "#").trim().slice(0, TEMPLATE_PREFIX_CHARS);
 }
 
-function detectBots(messages: ChatMessage[]): BotCandidate[] {
+/** 봇으로 판정한 계정 이름 */
+export function detectBots(messages: ChatMessage[]): string[] {
   type Stat = {
     count: number;
     chars: number;
@@ -89,61 +75,35 @@ function detectBots(messages: ChatMessage[]): BotCandidate[] {
   });
 
   const roomAvgChars = messages.length ? totalChars / messages.length : 0;
-  const bots: BotCandidate[] = [];
+  const bots: string[] = [];
 
   for (const [name, stat] of stats) {
     if (stat.count < MIN_BOT_MESSAGES) continue;
-    const reasons: string[] = [];
-    if (BOT_NAME.test(name)) reasons.push("이름에 봇·알림·공지 등이 들어감");
-    if (stat.commandReplies / stat.count >= COMMAND_REPLY_SHARE)
-      reasons.push(
-        `메시지의 ${Math.round((stat.commandReplies / stat.count) * 100)}%가 명령어(/, !) 직후 1분 안의 응답`,
-      );
     const topTemplate = Math.max(...stat.templates.values());
-    if (
-      topTemplate >= MIN_BOT_MESSAGES &&
-      (topTemplate / stat.count >= TEMPLATE_SHARE ||
-        stat.bracketed / stat.count >= TEMPLATE_SHARE)
-    )
-      reasons.push("같은 문장 틀이 반복됨");
     const avgChars = stat.chars / stat.count;
-    if (
+    const signals = [
+      BOT_NAME.test(name),
+      stat.commandReplies / stat.count >= COMMAND_REPLY_SHARE,
+      topTemplate >= MIN_BOT_MESSAGES &&
+        (topTemplate / stat.count >= TEMPLATE_SHARE ||
+          stat.bracketed / stat.count >= TEMPLATE_SHARE),
       avgChars >= roomAvgChars * LONG_FORMATTED_RATIO &&
-      stat.formatted / stat.count >= FORMATTED_SHARE
-    )
-      reasons.push("줄바꿈 형식이 일정한 긴 메시지가 대부분");
-    if (reasons.length >= MIN_BOT_SIGNALS)
-      bots.push({ name, messageCount: stat.count, reasons });
+        stat.formatted / stat.count >= FORMATTED_SHARE,
+    ].filter(Boolean).length;
+    if (signals >= MIN_BOT_SIGNALS) bots.push(name);
   }
   return bots;
 }
 
-export function findParticipantCandidates(
-  messages: ChatMessage[],
-): ParticipantCandidates {
-  return { bots: detectBots(messages) };
-}
-
-export function hasCandidates(candidates: ParticipantCandidates) {
-  return candidates.bots.length > 0;
-}
-
-/** 확인 없이 진행할 때의 기본값: 봇 후보는 모두 제외한다. */
-export function defaultDecisions(
-  candidates: ParticipantCandidates,
-): ParticipantDecisions {
-  return { excludedBots: candidates.bots.map((b) => b.name) };
-}
-
 /**
- * 결정을 메시지에 적용한다.
- * 봇을 뺐다면, 사람이 봇을 부르려고 보낸 명령어("/운세", "!날씨", "@봇이름 ...")도 함께 뺀다.
+ * 봇 메시지를 뺀다.
+ * 사람이 봇을 부르려고 보낸 명령어("/운세", "!날씨", "@봇이름 ...")도 함께 뺀다.
  */
-export function applyParticipantDecisions(
+export function removeBotMessages(
   messages: ChatMessage[],
-  decisions: ParticipantDecisions,
+  bots: string[],
 ): ChatMessage[] {
-  const excluded = new Set(decisions.excludedBots);
+  const excluded = new Set(bots);
   const mentionsBot = (text: string) =>
     [...excluded].some((bot) => text.startsWith(`@${bot}`));
 

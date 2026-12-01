@@ -59,7 +59,7 @@ const MAIN_SECTIONS = [
   triviaSection,
 ];
 
-const NO_BOTS: BotSummary = { excluded: [], kept: [] };
+const NO_BOTS: BotSummary = { excluded: [] };
 
 export type BuiltRoomWiki = {
   wiki: RoomWiki;
