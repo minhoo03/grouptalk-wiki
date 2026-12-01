@@ -222,6 +222,9 @@ const INFO_LIST_LIMIT = 3;
 const TIMELINE_LIMIT = 15;
 const TIMELINE_NAME_LIMIT = 30;
 const TIMELINE_SUMMARY_LIMIT = 80;
+/** 연표 칸에 들어가는 대표 대화. 짤막하게 보여 주려고 줄 수와 길이를 막는다. */
+const TIMELINE_LINES_LIMIT = 2;
+const TIMELINE_LINE_TEXT_LIMIT = 60;
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 const timelineJsonSchema = {
@@ -232,8 +235,19 @@ const timelineJsonSchema = {
       date: { type: "string" },
       name: { type: "string" },
       summary: { type: "string" },
+      lines: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            author: { type: "string" },
+            text: { type: "string" },
+          },
+          required: ["author", "text"],
+        },
+      },
     },
-    required: ["date", "name", "summary"],
+    required: ["date", "name", "summary", "lines"],
   },
 };
 
@@ -427,17 +441,49 @@ function sanitizeSubs(
     });
 }
 
+/**
+ * 대표 대화는 그 사건 날짜의 발췌와 대조해 맞는 줄만 남긴다.
+ * 길이는 검증한 뒤에 자른다. 자른 문장으로 대조하면 원문 일부라 늘 통과하기 때문이다.
+ */
+function sanitizeTimelineLines(
+  event: TimelineEvent,
+  date: string,
+  verifier: QuoteVerifier,
+) {
+  return (event.lines ?? [])
+    .map((line) => ({
+      author: line.author.trim(),
+      text: line.text.replace(/\s+/g, " ").trim(),
+    }))
+    .filter(
+      (line) =>
+        line.author &&
+        line.text &&
+        verifier.verifyLine(line.author, line.text, date),
+    )
+    .slice(0, TIMELINE_LINES_LIMIT)
+    .map((line) => ({
+      author: line.author,
+      text: cleanCell(line.text, TIMELINE_LINE_TEXT_LIMIT),
+    }));
+}
+
 /** 날짜 형식이 맞고 이름이 있는 행만 날짜순으로 남긴다. 같은 날 사건은 하나만 둔다. */
 function sanitizeTimeline(
   events: TimelineEvent[] | null | undefined,
+  verifier: QuoteVerifier,
 ): TimelineEvent[] | null {
   const seen = new Set<string>();
   const cleaned = (events ?? [])
-    .map((event) => ({
-      date: event.date.trim(),
-      name: cleanCell(event.name, TIMELINE_NAME_LIMIT),
-      summary: cleanCell(event.summary, TIMELINE_SUMMARY_LIMIT),
-    }))
+    .map((event) => {
+      const date = event.date.trim();
+      return {
+        date,
+        name: cleanCell(event.name, TIMELINE_NAME_LIMIT),
+        summary: cleanCell(event.summary, TIMELINE_SUMMARY_LIMIT),
+        lines: sanitizeTimelineLines(event, date, verifier),
+      };
+    })
     .filter((event) => {
       if (!DATE_KEY.test(event.date) || !event.name || seen.has(event.date))
         return false;
@@ -486,7 +532,7 @@ function sanitizeRoom(
       ? sanitizeOverviewInfo(result.overviewInfo)
       : null,
     timeline: hasSub(sections, TIMELINE_ANCHOR)
-      ? sanitizeTimeline(result.timeline)
+      ? sanitizeTimeline(result.timeline, verifier)
       : null,
     sections: result.sections
       .filter((s) => allowed.has(s.key))
