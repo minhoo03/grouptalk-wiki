@@ -5,12 +5,8 @@ import { sampleExcerpts } from "@/screens/home/utils/aiProse/sampleExcerpts";
 import { ChatStreamParser } from "@/screens/home/utils/parseChat";
 import { analyzeChatSteps } from "@/screens/home/utils/analyzeChat";
 import {
-  applyParticipantDecisions,
-  defaultDecisions,
-  findParticipantCandidates,
-  hasCandidates,
-  type ParticipantCandidates,
-  type ParticipantDecisions,
+  detectBots,
+  removeBotMessages,
 } from "@/screens/home/utils/participants";
 import { buildRoomWikiSteps } from "@/screens/home/utils/roomWiki/buildRoomWiki";
 import { readFileChunks } from "@/screens/home/utils/chunkReader";
@@ -24,11 +20,6 @@ import {
 export type LoadStage = "read" | "parse" | "analyze" | "build" | "ai" | "done";
 
 export type ChatSource = { file: File } | { text: string; fileName: string };
-
-/** 봇 후보를 사용자에게 보여 주고 결정을 받는다. 취소하면 AbortError로 reject한다. */
-export type ParticipantReviewHandler = (
-  candidates: ParticipantCandidates,
-) => Promise<ParticipantDecisions>;
 
 export type ProgressHandler = (
   percent: number,
@@ -74,8 +65,8 @@ const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)}MB`;
  * Upload pipeline:
  *  1. read   (0–40%)  — 1MB byte chunks → streaming UTF-8 decode → streaming parse.
  *                       Never holds the whole file as one string.
- *  2. parse  (40–42%) — flush the last buffered line / CSV row, then drop bot accounts
- *                       (asks the user via onReview when there are candidates).
+ *  2. parse  (40–42%) — flush the last buffered line / CSV row, then always drop
+ *                       detected bot accounts (policy, no user confirmation).
  *  3. analyze(42–60%) — per-person profiles, time-sliced.
  *  4. build  (60–100%)— room insights + wiki sections, time-sliced.
  * Results are returned only once everything succeeded, so callers can commit state atomically.
@@ -84,7 +75,6 @@ export async function processChat(
   source: ChatSource,
   onProgress: ProgressHandler,
   signal?: AbortSignal,
-  onReview?: ParticipantReviewHandler,
 ): Promise<{ room: RoomProfile; wiki: RoomWiki; excerpts: Excerpt[] }> {
   let stage: LoadStage = "read";
   const report = (percent: number, next: LoadStage, detail?: string) => {
@@ -133,28 +123,18 @@ export async function processChat(
     }
 
     // 봇을 뺀 뒤에 분석해야 모든 통계에 반영된다.
-    const candidates = findParticipantCandidates(parsed.messages);
-    let decisions = defaultDecisions(candidates);
-    if (hasCandidates(candidates) && onReview) {
-      decisions = await onReview(candidates);
-      throwIfAborted(signal);
-    }
-    const messages = applyParticipantDecisions(parsed.messages, decisions);
+    const botNames = detectBots(parsed.messages);
+    const messages = removeBotMessages(parsed.messages, botNames);
     if (messages.length === 0) {
-      throw new ChatLoadError("제외하고 나니 분석할 메시지가 남지 않았어요.", "parse");
+      throw new ChatLoadError("봇을 제외하고 나니 분석할 메시지가 남지 않았어요.", "parse");
     }
-    const excludedBots = new Set(decisions.excludedBots);
+    const excludedBots = new Set(botNames);
     // 봇의 입장·퇴장은 인원 변천사에 넣지 않는다.
     const events = parsed.events.filter(
       (e) => !excludedBots.has(e.name) || e.type === "rename",
     );
     const cleaned = { ...parsed, messages, events };
-    const bots = {
-      excluded: decisions.excludedBots,
-      kept: candidates.bots
-        .map((bot) => bot.name)
-        .filter((name) => !excludedBots.has(name)),
-    };
+    const bots = { excluded: botNames };
 
     const authorCount = new Set(messages.map((m) => m.author)).size;
     report(

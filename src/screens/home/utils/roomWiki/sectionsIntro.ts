@@ -55,11 +55,9 @@ function membersText(ctx: BuildCtx) {
   const { ins, bots } = ctx;
   const names = ins.members.slice(0, INFO_MEMBER_NAMES).map((m) => m.name);
   const rest = ins.members.length - names.length;
-  const botText = bots.kept.length
-    ? `봇 포함: ${bots.kept.join(", ")}`
-    : bots.excluded.length
-      ? `봇 ${bots.excluded.length}개 제외`
-      : "봇 없음";
+  const botText = bots.excluded.length
+    ? `봇 ${bots.excluded.length}개 제외`
+    : "봇 없음";
   return `${ins.members.length}명 (${names.join(", ")}${rest > 0 ? ` 외 ${rest}명` : ""} · ${botText})`;
 }
 
