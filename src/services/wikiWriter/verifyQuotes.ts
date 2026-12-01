@@ -78,6 +78,15 @@ export class QuoteVerifier {
     });
   }
 
+  /** 그 사람이 그날 실제로 한 말인지 확인한다. 미디어 표시는 내용이 없어 통과시키지 않는다. */
+  verifyLine(author: string, text: string, date: string): boolean {
+    const ok =
+      !MEDIA_PLACEHOLDER.test(text.trim()) &&
+      this.exists({ author, text, date });
+    if (!ok) this.removed += 1;
+    return ok;
+  }
+
   /** 검증을 통과한 문단을 돌려준다. 남는 내용이 없으면 null. */
   verifyParagraph(paragraph: string): string | null {
     const { fold, body: lines } = unwrapFold(

@@ -484,4 +484,6 @@ export function historySection(ctx: BuildCtx): WikiSec | null {
 
 /** 주요 사건 연표 표의 열. applyProse가 AI 연표로 행을 바꿀 때도 같은 열을 쓴다. */
 export const TIMELINE_HEAD = ["날짜", "사건", "한 줄 요약"] as const;
+/** AI 연표에 검증된 대표 대화가 있을 때만 붙는 열 */
+export const TIMELINE_LINES_HEAD = "대표 대화";
 const TIMELINE_SPIKE_DAYS = 10;
