@@ -8,7 +8,20 @@ import type { PreferredModel } from "@/services/wikiWriter/wikiWriter.schema";
  * 서버 전용: LLMAPI_KEY를 읽는다.
  */
 
-const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const DEFAULT_API_BASE =
+  "https://generativelanguage.googleapis.com/v1beta/models";
+
+/**
+ * generateContent를 보낼 주소. 비우면 Google Gemini API로 직접 보낸다.
+ * 같은 요청 형식을 중계하는 게이트웨이(예: BAZE의 /v1/gateway/gemini/v1beta/models)를 쓰려면
+ * LLM_API_BASE에 그 주소를, LLMAPI_KEY에 그 게이트웨이의 키를 넣는다.
+ */
+export function llmApiBase() {
+  return (process.env.LLM_API_BASE?.trim() || DEFAULT_API_BASE).replace(
+    /\/+$/,
+    "",
+  );
+}
 /** 2026-11 기준 이 키로 안정적으로 응답한 모델. LLM_MODEL로 바꿀 수 있다. */
 const DEFAULT_MODEL = "gemini-3.5-flash";
 /**
@@ -18,11 +31,12 @@ const DEFAULT_MODEL = "gemini-3.5-flash";
  */
 const FALLBACK_MODEL = "gemini-3.8-flash";
 /**
- * 하루 요청 수를 아끼려고 묶음을 크게 보내므로(ROOM_JOB_GROUPS, PEOPLE_PER_JOB) 응답 하나가 1~2분 걸린다.
- * 초당 약 100토큰 기준으로 1만 토큰 이상 받을 수 있는 시간이다.
- * 혼잡(503)·분당 한도(429)처럼 빨리 실패한 경우에만 다른 모델로 다시 시도할 시간이 남는다.
+ * 시도 한 번의 제한 시간.
+ * 2026-12 로컬 관측에서 성공한 묶음은 입력 약 2만 토큰·출력 1.5~5천 토큰에 22~31초가 걸렸고,
+ * 비슷한 크기의 요청이 150초 동안 응답 없이 멈춘 경우가 여러 번 있었다.
+ * 멈춘 요청을 일찍 끊어 CALL_DEADLINE_MS 안에 다른 모델로 한 번 더 시도할 시간을 남긴다.
  */
-const ATTEMPT_TIMEOUT_MS = 150_000;
+const ATTEMPT_TIMEOUT_MS = 70_000;
 /** 한 번의 generateJson 호출(재시도 포함)에 쓸 수 있는 전체 시간. route의 maxDuration보다 짧아야 한다. */
 export const CALL_DEADLINE_MS = 170_000;
 /** 남은 시간이 이보다 짧으면 새로 시도해도 묶음 하나를 다 쓰기 어렵다. */
@@ -163,7 +177,7 @@ async function generateOnce<T>(
     `[단톡위키] Gemini 요청 시작: ${model} (timeout ${timeoutMs}ms, system ${system.length}자, prompt ${prompt.length}자)`,
   );
   try {
-    response = await fetch(`${API_BASE}/${model}:generateContent`, {
+    response = await fetch(`${llmApiBase()}/${model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       signal: AbortSignal.timeout(timeoutMs),
