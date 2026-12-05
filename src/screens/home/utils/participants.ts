@@ -2,7 +2,9 @@ import type { ChatMessage } from "@/types/chat";
 
 /**
  * 분석 전에 봇 계정을 걸러낸다.
- * 정책: 아래 기준 중 2개 이상에 해당하는 계정은 봇으로 보고 사용자 확인 없이 항상 통계에서 뺀다.
+ * 정책: 이름에 봇·bot·알림·공지·자동이 들어가면 메시지 수와 상관없이 봇으로 본다.
+ * 이름으로 알 수 없으면 아래 행동 기준 중 2개 이상에 해당하는 계정을 봇으로 본다.
+ * 봇은 사용자 확인 없이 항상 통계에서 뺀다.
  * 메시지 단계에서 빼므로 이후 모든 통계(지분, 시간대, 유행어, 관계도 등)에 함께 반영된다.
  *
  * 이름을 바꾼 동일 인물은 추정하거나 합치지 않는다. 이름이 다르면 다른 사람으로 센다.
@@ -78,11 +80,14 @@ export function detectBots(messages: ChatMessage[]): string[] {
   const bots: string[] = [];
 
   for (const [name, stat] of stats) {
+    if (BOT_NAME.test(name)) {
+      bots.push(name);
+      continue;
+    }
     if (stat.count < MIN_BOT_MESSAGES) continue;
     const topTemplate = Math.max(...stat.templates.values());
     const avgChars = stat.chars / stat.count;
     const signals = [
-      BOT_NAME.test(name),
       stat.commandReplies / stat.count >= COMMAND_REPLY_SHARE,
       topTemplate >= MIN_BOT_MESSAGES &&
         (topTemplate / stat.count >= TEMPLATE_SHARE ||

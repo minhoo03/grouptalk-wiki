@@ -17,7 +17,7 @@ export async function generateMetadata({
 
 export default async function PersonPage({ searchParams }: PersonPageProps) {
   const name = readSearchParam((await searchParams).name);
-  // 인물만 바뀌어도 원본처럼 문서 상태(펼침·별표·열람 시각)를 초기화하고 전환 효과를 다시 실행한다.
+  // 인물만 바뀌어도 원본처럼 문서 상태(펼침·열람 시각)를 초기화하고 전환 효과를 다시 실행한다.
   return (
     <PageEnter key={name}>
       <PersonScreen name={name} />

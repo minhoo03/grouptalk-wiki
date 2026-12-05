@@ -2,7 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { CheckIcon, Share2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { createShareLinkAction } from "@/services/sharedWiki/createShareLinkAction";
 import { useWikiStore } from "@/store/wikiStore";
@@ -51,6 +51,28 @@ export function ShareLinkButton({ personName }: ShareLinkButtonProps) {
   const shareCode = useWikiStore((state) => state.shareCode);
   const setShareCode = useWikiStore((state) => state.setShareCode);
   const [status, setStatus] = useState<ShareStatus>({ kind: "idle" });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isOpen = status.kind !== "idle";
+
+  // 안내가 열려 있을 때 바깥을 누르거나 Esc를 누르면 닫는다.
+  useEffect(() => {
+    if (!isOpen) return;
+    function close() {
+      setStatus({ kind: "idle" });
+    }
+    function handlePointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) close();
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") close();
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
 
   const shareTitle = `${personName ?? generated?.room.roomTitle ?? "문서"} | 단톡위키`;
 
@@ -103,7 +125,7 @@ export function ShareLinkButton({ personName }: ShareLinkButtonProps) {
   }
 
   return (
-    <div className="relative border-l-2 border-ink">
+    <div ref={rootRef} className="relative">
       <button
         type="button"
         onClick={handleClick}
@@ -118,7 +140,7 @@ export function ShareLinkButton({ personName }: ShareLinkButtonProps) {
         <span>{isPending ? "링크 만드는 중…" : "공유"}</span>
       </button>
 
-      {status.kind !== "idle" && (
+      {isOpen && (
         <div
           role={status.kind === "error" ? "alert" : "status"}
           className="absolute top-full right-0 z-10 mt-2 w-72 rounded-[6px] border-2 border-ink bg-white px-3 py-2.5 text-left text-xs text-ink shadow-[3px_3px_0_0_#1E2A28]"

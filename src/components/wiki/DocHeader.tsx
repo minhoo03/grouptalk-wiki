@@ -1,6 +1,5 @@
 "use client";
 
-import { StarIcon } from "lucide-react";
 import Link from "next/link";
 import {
   Fragment,
@@ -34,10 +33,6 @@ export function DocHeader({ title, categories, actions }: DocHeaderProps) {
     () => true,
     () => false,
   );
-  const [isStarred, setIsStarred] = useState(false);
-
-  // 제목마다 고정되는 장식용 별 개수
-  const baseStars = ((title.length * 37) % 180) + 12;
 
   return (
     <header>
@@ -50,25 +45,11 @@ export function DocHeader({ title, categories, actions }: DocHeaderProps) {
             최근 수정 시각: {isHydrated && formatDateTime(openedAt, true)}
           </p>
         </div>
-        <div className="flex shrink-0 self-start rounded-[6px] border-2 border-ink bg-white shadow-[3px_3px_0_0_#1E2A28]">
-          <button
-            type="button"
-            aria-pressed={isStarred}
-            aria-label="이 문서 별표"
-            onClick={() => setIsStarred((starred) => !starred)}
-            className="flex items-center gap-1.5 px-3 py-2 text-sm transition-colors duration-150 hover:bg-paper"
-          >
-            <StarIcon
-              className={
-                isStarred ? "h-4 w-4 fill-gold text-gold" : "h-4 w-4 text-ink"
-              }
-            />
-            <span className="font-pixel text-xs tabular-nums">
-              {baseStars + (isStarred ? 1 : 0)}
-            </span>
-          </button>
-          {actions}
-        </div>
+        {actions && (
+          <div className="flex shrink-0 divide-x-2 divide-ink self-start rounded-[6px] border-2 border-ink bg-white shadow-[3px_3px_0_0_#1E2A28]">
+            {actions}
+          </div>
+        )}
       </div>
       <nav
         aria-label="분류"

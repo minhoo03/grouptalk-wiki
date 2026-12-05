@@ -52,13 +52,10 @@ function bucketActiveRange(ins: Insights, bucketIdx: number) {
 }
 
 function membersText(ctx: BuildCtx) {
-  const { ins, bots } = ctx;
+  const { ins } = ctx;
   const names = ins.members.slice(0, INFO_MEMBER_NAMES).map((m) => m.name);
   const rest = ins.members.length - names.length;
-  const botText = bots.excluded.length
-    ? `봇 ${bots.excluded.length}개 제외`
-    : "봇 없음";
-  return `${ins.members.length}명 (${names.join(", ")}${rest > 0 ? ` 외 ${rest}명` : ""} · ${botText})`;
+  return `${ins.members.length}명 (${names.join(", ")}${rest > 0 ? ` 외 ${rest}명` : ""})`;
 }
 
 /** AI가 분위기를 채우지 못했을 때 쓰는 통계 기반 키워드 */
